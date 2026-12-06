@@ -3,14 +3,14 @@
 # upstream merges stay clean; they publish to ghcr.io/block/* and are not used by Colmenis.
 #
 # Images (same Dockerfiles and targets as upstream docker.yml):
-#   buzz-relay         Dockerfile, target runtime  -> aigentis-buzz/dev/buzz-relay
-#   buzz-push-gateway  Dockerfile.push-gateway     -> aigentis-buzz/dev/buzz-push-gateway
+#   buzz-relay         Dockerfile, target runtime  -> dev-ecr-relay
+#   buzz-push-gateway  Dockerfile.push-gateway     -> dev-ecr-push-gateway
 #
 # Triggers: push to main (skipping paths .dockerignore keeps out of the build context, as in
 # docker.yml) and manual workflow_dispatch from main; any other ref is skipped.
 #
 # AWS access uses GitHub OIDC, never static keys: the role in the repository variable
-# AWS_ECR_PUSH_ROLE_ARN is aigentis-buzz-dev-gha-ecr-push (buzz-infrastructure output
+# AWS_ECR_PUSH_ROLE_ARN is dev-iam-gha-ecr-push (buzz-infrastructure output
 # `github_ecr_push_role_arn`), trusted only for `repo:aigentis-global-services/buzz:ref:refs/heads/main`.
 # Jobs are skipped until the variable is set.
 #
@@ -53,15 +53,16 @@ jobs:
       matrix:
         include:
           - image: buzz-relay
+            repository: dev-ecr-relay
             file: ./Dockerfile
             target: runtime
           - image: buzz-push-gateway
+            repository: dev-ecr-push-gateway
             file: ./Dockerfile.push-gateway
             target: runtime
     env:
       AWS_REGION: us-east-2
       ECR_REGISTRY: 350146358209.dkr.ecr.us-east-2.amazonaws.com
-      ECR_NAMESPACE: aigentis-buzz/dev
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,7 +105,7 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          tags: ${{ env.ECR_REGISTRY }}/${{ env.ECR_NAMESPACE }}/${{ matrix.image }}:${{ steps.tag.outputs.tag }}
+          tags: ${{ env.ECR_REGISTRY }}/${{ matrix.repository }}:${{ steps.tag.outputs.tag }}
           # BUZZ_* build metadata is read by the relay Dockerfile; Dockerfile.push-gateway ignores it.
           build-args: |
             BUZZ_SOURCE_SHA=${{ github.sha }}
@@ -118,7 +119,7 @@ jobs:
           cache-to: type=gha,scope=colmenis-${{ matrix.image }},mode=max
       - name: Summary
         env:
-          IMAGE: ${{ env.ECR_REGISTRY }}/${{ env.ECR_NAMESPACE }}/${{ matrix.image }}
+          IMAGE: ${{ env.ECR_REGISTRY }}/${{ matrix.repository }}
           TAG: ${{ steps.tag.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
